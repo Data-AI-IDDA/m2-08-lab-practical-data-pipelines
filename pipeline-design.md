@@ -1,0 +1,982 @@
+> **TASK** **I**
+>
+> **1.1** **-** **—** **Draw** **the** **end-to-end** **architecture**
+>
+> ┌─────────────────────────┐ ┌─────────────────────────┐
+>
+> │ Batch File │ │ Live Stream │
+>
+> │ (Online Retail.xlsx) │
+>
+> └─────────────┬───────────┘
+>
+> │
+>
+> │ (row-by-row events) │
+
+└─────────────┬──────────┘
+
+> │
+>
+> └─────────────┬────────────────┘
+>
+> ▼
+>
+> ┌──────────────────┐
+>
+> │ Ingestion │
+>
+> │ Layer │
+>
+> └────────┬─────────┘
+>
+> ▼
+>
+> ┌──────────────────┐
+>
+> │ Landing Zone / │
+>
+> │ Raw Storage │
+>
+> │ (Parquet / Delta) │
+>
+> └────────┬─────────┘
+>
+> ▼
+>
+> ┌──────────────────┐
+>
+> │ Validation │
+>
+> │ Layer │
+>
+> │ Schema │
+>
+> │ Value Range │
+>
+> │ Business Rules │
+>
+> └───────--┬──────────┘
+>
+> │
+>
+> \|
+>
+> \|
+>
+> \|
+>
+> ┌───────────────┴───────────────┐
+>
+> ▼
+>
+> ┌─────────────────────────┐
+>
+> ▼
+
+┌─────────────────────────┐
+
+> │ Valid Records │ │ Quarantine / Dead │
+>
+> │ Letter Zone │
+>
+> └─────────────┬───────────┘
+>
+> ▼
+>
+> │ (Failed Records & Logs) │
+
+└────────────────────────┘
+
+> ┌───────────────┐
+>
+> │ Transformation│
+>
+> │ & Cleaning │
+>
+> └─────------ ┬─────────┘
+>
+> ▼
+>
+> ┌───────────────┐
+>
+> │ Derived │
+>
+> │ Columns │
+>
+> │ (LineTotal, │
+>
+> │ Flags) │
+>
+> └─────------ ┬─────────┘▼
+>
+> ┌───────────────┐
+>
+> │ Customer- │
+>
+> │ Level │
+>
+> │ Aggregates │
+>
+> └─────------┬─────────┘
+>
+> ▼
+>
+> ┌───────────────┐
+>
+> │ ML Feature │
+>
+> │ Engineering │
+>
+> └─────┬─────────┘
+>
+> ▼
+>
+> ┌────────────┴────────────┐
+>
+> │ Storage Layers │
+>
+> │ ┌───────────────┐ │
+>
+> │ │ Clean Storage │ │
+>
+> │ │ (Validated │ │
+>
+> │ │ Transactions) │ │
+>
+> │ └───────────────┘ │
+>
+> │ ┌───────────────┐ │
+>
+> │ │ Feature │ │
+>
+> │ │ Storage (ML) │ │
+>
+> │ └───────────────┘ │
+>
+> └────────────┬─────────────┘
+>
+> ▼
+>
+> ┌─────────────────────────┐ ┌─────────────────────────┐
+>
+> │ BI Dashboard │ │ ML Model │
+>
+> │ (Nightly) │ │ (Daily/Weekly) │
+>
+> └─────────────────────────┘ └─────────────────────────┘
+>
+> Monitoring & Alerts (Data Quality, Schema, Volume, Freshness)
+>
+> ▲ ▲ ▲ ▲ ▲
+>
+> │ │ │ │ │
+>
+> Raw Storage Validation Transformation Clean Features
+>
+> **1.2** **—** **Describe** **each** **component**
+
+**1.** **Batch** **File** **(Historical** **Online** **Retail.xlsx)**
+
+This is the old data of all customer orders. It is a file in Excel
+format (.xlsx). The file goes to the ingestion layer. The ingestion
+layer changes it to a normal format for the pipeline. Then the data goes
+to the raw storage. We can use Python or Spark to read it.
+
+**2.** **Live** **Stream** **(Row-by-Row** **Transactions)**
+
+This part gets new orders one by one. Each order comes in real time. It
+goes to the ingestion layer. The ingestion layer saves the orders in raw
+storage. We can use tools like Kafka or Kinesis. The data is often in
+JSON format.
+
+**3.** **Ingestion** **Layer**
+
+This layer moves data from the batch file and the live stream into the
+pipeline. It reads the batch once. It reads the stream all the time. It
+saves data in raw storage. Tools: Spark for batch, Flink for streaming.
+Data is saved in Parquet or Delta format.
+
+**4.** **Landing** **Zone** **/** **Raw** **Storage**
+
+This layer saves all incoming data as it is. It gets data from the
+ingestion layer. It saves it by date. Raw storage helps to check data
+and fix problems. We can use Parquet or Delta files in S3, GCS, or ADLS.
+
+**5.** **Validation** **Layer**
+
+This layer checks the data quality. It checks if all fields are correct.
+It checks values and business rules. It takes raw data and makes two
+outputs: valid data and invalid data. Spark or Flink can do this.
+
+**6.** **Quarantine** **/** **Dead** **Letter** **Zone**
+
+This part keeps the bad records. These are records that fail validation.
+It saves the reason for the error. Operators can check, fix, and
+reprocess them. We can use Parquet files or a database table.
+
+**7.** **Transformation** **&** **Cleaning** **Layer**
+
+This layer makes data ready for analysis. It cleans text fields. It
+calculates new columns like line totals and cancellation flags. It saves
+the clean data in storage. Tools: Spark, dbt, or Python ETL.
+
+**8.** **Derived** **Columns** **(LineTotal,** **Flags)**
+
+This step adds new columns to data. It calculates line totals (Quantity
+× UnitPrice). It adds flags like cancellations or high-value items.
+Input: cleaned records. Output: enriched records. Stored in Parquet or
+Delta format.
+
+**9.** **Customer-Level** **Aggregates**
+
+This part counts customer metrics. It calculates total revenue, number
+of orders, different products bought, and recent activity. Input:
+enriched records. Output: aggregated data by CustomerID. Tools: Spark
+SQL or dbt. Data refreshes every day.
+
+**10.** **ML** **Feature** **Engineering**
+
+This step makes features for the ML model. Input: customer aggregates.
+Output: features table for the model. It calculates totals, recency, and
+product preferences. It updates daily. Stored in Parquet or Delta by
+CustomerID.
+
+**11.** **Clean** **Storage** **(Validated** **Transactions)**
+
+This storage keeps all good data. It receives output from
+transformation. It is the source for BI dashboards and feature
+engineering. Stored in Parquet or Delta by date. It supports
+reprocessing.
+
+**12.** **Feature** **Storage** **(ML** **Features)**
+
+This storage keeps ML features. Input: feature engineering. Output:
+feature table for ML. Stored in Parquet or Delta by CustomerID. It
+supports daily updates and weekly retraining.
+
+**13.** **BI** **Dashboard** **(Nightly)**
+
+This dashboard shows business information. Input: clean storage. Output:
+reports about daily sales, top products, and countries. Updated every
+night. Tools: Power BI, Tableau, or Looker.
+
+**14.** **ML** **Model** **(Daily/Weekly)**
+
+This model predicts high-value customers. Input: feature storage.
+Output: customer scores. It retrains weekly and scores daily. Tools:
+Python Scikit-learn, Spark ML, or SageMaker.
+
+**15.** **Monitoring** **&** **Alerts**
+
+This part watches the pipeline. It checks data freshness, quality,
+schema, and volume. Input: all layers’ metrics. Output: alerts to Slack,
+email, or dashboards. Tools: Prometheus + Grafana, or cloud monitoring
+services.
+
+> **TASK** **II**
+>
+> **2.1** **—** **Define** **validation** **rules**
+>
+> ***Field***
+
+**InvoiceNo**
+
+**StockCode**
+
+**Description**
+
+**Quantity**
+
+**InvoiceDate**
+
+**UnitPrice**
+
+**CustomerID**
+
+**Country**
+
+> ***Expected*** ***Type***
+
+Non-empty string
+
+Non-empty string
+
+String (can be empty)
+
+Integer
+
+DateTime (ISO format)
+
+Float (decimal number)
+
+Integer (or string)
+
+String
+
+> ***Required***
+
+**Yes**
+
+**Yes**
+
+**No**
+
+**Yes**
+
+**Yes**
+
+**Yes**
+
+**Yes**
+
+**Yes**
+
+> ***Validation*** ***Rule*** ***Example***
+
+Must be a non-empty string (e.g.,
+
+"536365")
+
+Must be a non-empty string
+
+Can be empty or missing, but if
+
+present, string
+
+Must be an integer
+
+Must be a valid datetime string
+
+Must be a decimal number
+
+Must be present and a valid
+
+identifier
+
+Must be a valid country name string
+
+***Field***
+
+**Quantity**
+
+**UnitPrice**
+
+**CustomerID**
+
+**InvoiceDate**
+
+> **Validation** **Rule** **Example**
+
+Must not be zero; typically \> 0 for sales, \< 0 for cancellations
+
+Must be \>= 0; zero or negative unit prices are invalid except for known
+exceptions
+
+Must be positive integers
+
+Must fall within a plausible range (e.g., between dataset collection
+start/end dates)
+
+> **Rule** **Description**
+>
+> If InvoiceNo starts with 'C' (cancellation), then Quantity must be
+> **negative**
+>
+> If InvoiceNo does **not** start with 'C', then Quantity must be
+> **positive**
+>
+> UnitPrice should be positive for non-cancellation invoices
+>
+> Quantity multiplied by UnitPrice should yield a **non-negative** total
+> line value
+>
+> If CustomerID is missing or null, record should be flagged or excluded
+>
+> Country value must correspond to a known country from the dataset’s
+> valid list
+>
+> **2.2** **—** **Design** **the** **error** **handling** **flow**
+>
+> **No** **Validation** **Rule** **Category**
+
+**1** InvoiceNo must be a non-empty string **2** Quantity must be an
+integer
+
+**3** InvoiceDate must be a valid datetime **4** UnitPrice must be ≥ 0
+
+**5** Quantity must be positive unless InvoiceNo starts with 'C' **6**
+If InvoiceNo starts with 'C', Quantity must be negative
+
+**7** CustomerID must be present and positive
+
+**8** Country must be in the approved list of countries
+
+**9** Quantity \* UnitPrice must be ≥ 0
+
+**10** InvoiceDate must be within dataset’s collection date range
+
+*<u>Schema</u>* *<u>Schema</u>* *<u>Schema</u>* *<u>Value Range</u>*
+
+*<u>Business Logic</u>* *<u>Business Logic</u>*
+
+*<u>Schema /</u>* *<u>Business Logic</u>*
+
+*<u>Schema /</u>* *<u>Business Logic</u>*
+
+*<u>Business Logic</u>*
+
+*<u>Value Range</u>*
+
+**<u>1. Schema Validations (Structural correctness)</u>**
+
+**What** **happens** **when** **a** **record** **fails?**
+
+**Action:** Reject the record **entirely** because missing or malformed
+fields prevent meaningful processing.
+
+**Reason:** Schema errors indicate corrupted or unusable data (e.g.,
+missing InvoiceNo).
+
+**Where** **does** **the** **failed** **record** **go?**
+
+Move to a **dead** **letter** **queue** **(DLQ)** or **quarantine**
+**table** for manual inspection.
+
+Record the error type and original data in an **error** **log**.
+
+**How** **is** **an** **operator** **alerted?**
+
+Automated alert triggered via monitoring tools (email, dashboard alert,
+Slack).
+
+Daily/real-time summary reports on the volume and types of schema
+errors.
+
+**How** **to** **recover?**
+
+After fixing the source or ETL process, quarantined records can be:
+
+> 1\. Reprocessed through the pipeline.
+>
+> 2\. Manually corrected and re-inserted.
+
+Implement tooling to support **resubmission** from DLQ/quarantine.
+
+**<u>2. Value Range Validations (Sensible values)</u>**
+
+**What** **happens** **when** **a** **record** **fails?**
+
+**Action:** Flag record for **review**, but tentatively accept it if the
+value may be corrected or verified later.
+
+Sometimes records with minor value violations can be **partially**
+**accepted** but marked with warnings.
+
+**Where** **does** **the** **failed** **record** **go?**
+
+Store flagged records in a **quarantine** **or** **validation**
+**errors** **table** linked to the main dataset.
+
+Log error details with the record identifier.
+
+**How** **is** **an** **operator** **alerted?**
+
+Alerts triggered when value errors exceed a threshold (e.g., \>1% of
+records).
+
+Periodic validation reports sent to data quality teams.
+
+**How** **to** **recover?**
+
+Data quality team reviews flagged records.
+
+Corrections applied either by source system or via manual edits.
+
+Corrected records reprocessed or updated in the main database.
+
+**<u>3. Business Rule Validations (Domain logic consistency)</u>**
+
+**What** **happens** **when** **a** **record** **fails?**
+
+**Action:** Flag the record for **manual** **review**, but **accept**
+**it** **tentatively** in the dataset to avoid data loss.
+
+If critical (e.g., conflicting invoice states), consider rejection or
+quarantining.
+
+**Where** **does** **the** **failed** **record** **go?**
+
+Insert into a **business** **rules** **violation** **table** with
+detailed error metadata.
+
+Errors linked to transaction identifiers for traceability.
+
+**How** **is** **an** **operator** **alerted?**
+
+Business analysts or domain experts receive notifications for suspicious
+patterns.
+
+Dashboards display counts and trends of rule violations.
+
+**How** **to** **recover?**
+
+Analysts investigate and confirm if violations indicate data or process
+issues.
+
+Feedback loop to data source teams for correction.
+
+Use workflows for manual overrides or correction and re-ingestion.
+
+> **TASK** **III** **3.1** **—** **Define** **transformations**
+>
+> **CLEANING** **OPERATIONS**
+>
+> **Transformation** **Input** **Output** **Idempotency**
+
+**Notes** **on** **Making** **Idempotent**
+
+Remove leading/trailing whitespace from Description
+
+Correct negative zero prices (UnitPrice)
+
+Raw Description string
+
+Numeric UnitPrice
+
+Cleaned Description string
+
+Set negative zeros to 0
+
+Yes
+
+Yes
+
+Pure string operation; safe to rerun
+
+Conditional replace, safe to rerun
+
+(e.g., strip extra spaces, es Raw Country Standardizedg Yes
+
+Deterministic mapping; safe to rerun
+
+Remove or mark outlier Quantity values (e.g., extreme large values
+outside range)
+
+Numeric Quantity
+
+Cleaned or
+
+flagged Partially Quantity
+
+Use stable rules; if outliers replaced with null, flag to avoid repeated
+changes
+
+> **DERIVED** **COLUMNS**
+>
+> **Notes** **on** **Transformation** **Input** **Output**
+> **Idempotency** **Making**
+>
+> **Idempotent**
+
+Calculate LineTotal = Quantity \* UnitPrice
+
+Cleaned
+
+Quantity, Numeric LineTotal Yes UnitPrice
+
+Pure calculation, safe to rerun
+
+Create IsCancellation flag =
+
+True if InvoiceNo starts with InvoiceNo 'C' else False
+
+Boolean IsCancellation
+
+Yes
+
+Pure logic, safe to rerun
+
+Extract InvoiceYear, InvoiceMonth, InvoiceDay from InvoiceDate
+
+InvoiceDate (datetime)
+
+Integer year,
+
+month, day Yes columns
+
+Pure extraction, safe to rerun
+
+> **CUSTOMER-LEVEL** **AGGREGATION**
+>
+> **Notes** **on** **Transformation** **Input** **Output**
+> **Idempotency** **Making**
+>
+> **Idempotent**
+
+Compute TotalRevenue per CustomerID within observation window
+
+All cleaned Numeric transactions for TotalRevenue per each customer
+customer
+
+Yes, if aggregation is always on the same input
+
+Use fixed observation window and stable source data
+
+Count OrderCount (unique InvoiceNos) per CustomerID
+
+Calculate ProductDiversity = count of unique StockCode per customer
+
+Compute Recency = days since last purchase from observation window end
+
+All cleaned transactions
+
+All cleaned transactions
+
+Transaction dates per customer
+
+Integer OrderCount per customer
+
+Integer ProductDiversity
+
+Integer Recency
+
+Yes
+
+Yes
+
+Yes
+
+Use distinct count on stable data
+
+Use distinct count on stable data
+
+Based on fixed reference date; stable if input unchanged
+
+> **FEATURE** **ENGINEERING** **FOR** **ML** **MODEL**
+>
+> **Notes** **on** **Transformation** **Input** **Output**
+> **Idempotency** **Making**
+>
+> **Idempotent**
+
+Encode Country as categorical feature (e.g., one-hot or embeddings)
+
+Bucketize Quantity into categories (e.g., low, medium, high)
+
+Log-transform LineTotal to reduce skew
+
+Aggregate historical purchase frequencies per customer in observation
+window (e.g., purchases per week)
+
+Flag customers with recent cancellations
+
+Cleaned Country string
+
+Cleaned Quantity
+
+Derived LineTotal
+
+Customer transaction dates
+
+Derived IsCancellation & dates
+
+Numeric encoded Country feature
+
+Categorical QuantityBucket
+
+Numeric LogLineTotal
+
+Numeric PurchaseFrequency
+
+Boolean RecentCancellationFlag
+
+Yes
+
+Yes
+
+Yes
+
+Yes
+
+Yes
+
+Use consistent encoding dictionary
+
+Use fixed bucket thresholds
+
+Use consistent transformation
+
+Use fixed window and stable data
+
+Based on fixed cutoff dates
+
+> **SUMMARY**
+>
+> **Transformation** **Type**
+
+Cleaning
+
+Derived Columns
+
+> **Examples**
+
+Trim whitespace, fix negative zero prices
+
+Line totals, cancellation flags, date parts
+
+> **Input**
+
+Raw data
+
+Cleaned data
+
+> **Output**
+
+Cleaned data
+
+Additional columns
+
+**Idempotent?**
+
+Yes
+
+Yes
+
+Customer Aggregations
+
+Total revenue, order Cleaned count, product diversity data
+
+Customer-level summary features
+
+ML Feature Engineering
+
+Encodings, bucketization, log transforms
+
+Cleaned and derived data
+
+Model-ready features
+
+Yes
+
+> **3.2** **—** **Design** **the** **storage** **layers**
+>
+> **Layer** **Contents** **Format**
+
+**Update** **Frequency**
+
+**Retention**
+
+> Raw
+
+Ingested transactional data exactly as received from source (all fields,
+unvalidated, possibly duplicated or malformed)
+
+**Parquet** **or** **Delta** **Lake**
+
+Real-time or batch ingestion (e.g., hourly)
+
+Long-term (retain full history for compliance and auditing, e.g., 3-5
+years)
+
+**Justification:**
+
+Data engineers or auditors; used for full lineage and traceability.
+
+Grows quickly over time, as it stores all raw transactions.
+
+Time Traveler needed for reproducibility, auditing, and debugging
+pipeline issues → **Delta** **Lake** supports versioned reads.
+
+Columnar storage like Parquet/Delta optimizes storage and allows
+efficient analytics even on large volumes.
+
+> **Layer** **Contents** **Format**
+
+**Update** **Frequency**
+
+**Retention**
+
+> Validated and cleaned data: schema
+>
+> enforced, missing values handled, basic **Delta** **Lake** **/**
+> corrections applied, duplicates **Parquet** removed
+
+Batch (e.g., daily)
+
+Medium-term (1– 2 years, depending on analytics needs)
+
+**Justification:**
+
+Analysts, data scientists, downstream ETL processes.
+
+Smaller than raw layer, since invalid/duplicate records are removed;
+still substantial because all cleaned transactions are retained.
+
+Time Traveler helpful for debugging or reproducing analysis from past
+dates → Delta Lake is ideal.
+
+Columnar (Parquet/Delta) for efficient querying and integration with
+Spark or SQL analytics engines.
+
+> **Layer** **Contents** **Format**
+
+**Update** **Frequency**
+
+**Retention**
+
+> Feature
+
+Aggregated and ML-ready features: derived columns, customer-level
+aggregations, encoded categorical features, historical features computed
+for model training
+
+**Parquet,** **Delta** Daily or per **Lake,** **or** **Feature**
+
+**Store** **(e.g.,** (incremental updates)
+
+Medium-term to long-term (keep enough history for model training, e.g.,
+6–12 months)
+
+**Justification:**
+
+ML engineers and models (training and inference pipelines).
+
+Smaller than raw/clean because it’s aggregated and only contains
+selected features, not full transactional data.
+
+Time Traveler useful if you need to reproduce training datasets from a
+past point in time → feature stores or Delta Lake allow versioning.
+
+Parquet/Delta is columnar and efficient; Feature Store abstraction
+ensures feature consistency and online/offline serving.
+
+> **3.3** **—** **Design** **incremental** **updates**
+>
+> **TRACKING** **PROCESSED** **DATA**
+>
+> **Approach**
+>
+> **High-water** **mark** **(HWM)**
+>
+> **Change** **Data** **Capture** **(CDC)**
+>
+> **Description**
+
+Track the maximum InvoiceDate (or ingestion timestamp) processed in the
+previous batch
+
+If source supports CDC, capture inserts/updates/deletes in near
+real-time
+
+> **Justification**
+
+Simple and efficient for batch processing; ensures only **new**
+**transactions** beyond HWM are processed
+
+Allows low-latency incremental updates without scanning entire source;
+captures updates or corrections in addition to new records
+
+**Implementation:**
+
+Maintain a **metadata** **table** storing HWM per source/table.
+
+Each batch processes **records** **where** **InvoiceDate** **\>**
+**last** **HWM**.
+
+After successful processing, update the HWM.
+
+> **HANDLING** **LATE-ARRIVING** **RECORDS**
+
+**Late-arriving** **data** **is** **common** **in** **transactional**
+**datasets:**
+
+> 1\. A transaction dated last week arrives today.
+
+**Solution:**
+
+> 1\. Detect late records based on InvoiceDate \< current HWM.
+>
+> 2\. **Reprocess** **affected** **partitions** in the Clean and Feature
+> layers (idempotent transformations help here).
+>
+> 3\. Update downstream customer-level aggregates to include late
+> records.
+
+**Techniques** **to** **minimize** **impact:**
+
+> 1\. Use **partitioned** **tables** by date to allow **efficient**
+> **reprocessing**.
+>
+> 2\. Ensure **derived** **columns** **and** **aggregates** **are**
+> **idempotent** to safely overwrite previous values.
+>
+> **REFRESHING** **CUSTOMER-LEVEL** **FEATURES**
+
+Customer-level features like **TotalRevenue,** **OrderCount,**
+**ProductDiversity,** **Recency** need regular updates:
+
+> **Feature** **Type**
+>
+> Aggregations over rolling window (e.g., last 12 months)
+>
+> Static historical features (e.g., lifetime totals)
+>
+> **Refresh** **Frequency**
+
+Daily or hourly
+
+Weekly or monthly
+
+> **Notes**
+
+Compute on **incremental** **new** **transactions**; optionally
+recompute affected customers if late data arrives
+
+Can use **incremental** **updates** to sum only new transactions
+
+> ML observation-window features
+
+Before each Generate **features** **using** **only** **data** **up**
+**to** model retraining **observation** **cutoff** for reproducibility
+
+**Implementation** **tips:**
+
+Use **upserts** to update only affected customers in the Feature layer.
+
+Maintain **partitioned** **Feature** **tables** by CustomerID and date
+range to optimize incremental refreshes.
+
+Late-arriving records trigger **selective** **recomputation** of
+affected customers’ features.
+
+> **PUTTING** **IT** **TOGETHER:** **INCREMENTAL** **WORKFLOW**
+>
+> 1\. **Ingest** **new** **data** → append to **Raw** **layer** with
+> ingestion timestamp. 2. **Detect** **new** **records** using **HWM**
+> **or** **CDC**.
+>
+> 3\. **Clean** **and** **validate** new data → append to **Clean**
+> **layer** (overwrite partitions if late data detected).
+>
+> 4\. **Compute** **derived** **columns** and update **Feature**
+> **layer**:
+>
+> o Apply idempotent transformations (line totals, flags, date
+> components). o Refresh **customer-level** **aggregates**
+> incrementally.
+>
+> 5\. **Update** **ML** **training** **datasets** if observation window
+> includes new transactions. 6. **Update** **HWM** **or** **metadata**
+> **table** to track processed data.
+>
+> **SUMMARY**
+>
+> The pipeline ingests raw transactional data, validates it using
+> schema, value-range, and business-rule checks, cleans and transforms
+> it into derived columns and customer-level features, and stores it in
+> Raw, Clean, and Feature layers (with columnar, versioned formats for
+> reproducibility). Incremental updates are handled via high-water marks
+> or CDC, late-arriving records trigger selective reprocessing, and
+> idempotent transformations ensure ML-ready features are refreshed
+> consistently for training and inference.
